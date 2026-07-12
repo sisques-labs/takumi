@@ -1,141 +1,101 @@
 # Takumi
 
-**Takumi** is an AI-powered multi-agent software engineering system that simulates a complete development team to design, build, test, and iterate on software automatically.
+**Takumi** is an ecosystem configurator for AI coding agents. Instead of being
+another chatbot that writes code, it supercharges the agents you already use
+— Claude Code, Cursor, and others — with a shared skill registry, a shared
+MCP server registry, and a spec-driven development workflow, all kept in
+sync across agents from one project-level config.
 
-Inspired by the Japanese concept of *takumi* — a master craftsman — this project treats software development as a craft, where specialized AI agents collaborate like an engineering team: from product understanding and system design to implementation, testing, and review.
+Inspired by the Japanese concept of *takumi* — a master craftsman — this
+project treats the AI agent's *ecosystem* as the craft: memory, tools, and
+process matter as much as the model itself.
 
-Takumi orchestrates a structured software development lifecycle (SDLC) using agent-based workflows. Each agent plays a distinct role in the process, ensuring modularity, traceability, and iterative improvement. The goal is not just code generation, but the autonomous execution of well-engineered software development pipelines.
-
-This project explores the future of agentic software engineering, where AI systems don't just assist developers — they act as a coordinated engineering organization.
-
-## Vision
-
-> Describe a feature. Takumi returns a production-ready implementation — as if a real engineering team had built it.
+Takumi is **not** an AI agent. It's the layer that configures the agents you
+already have.
 
 ## Key concepts
 
-- **Multi-agent architecture** — specialized agents for architecture, backend, frontend, and QA
-- **SDLC automation** — planning → architecture → implementation → testing → review
-- **Tool-augmented agents** — code execution, testing, and repository manipulation *(roadmap)*
-- **Iterative feedback loops** — debugging and refinement across agent handoffs *(roadmap)*
-- **LangGraph orchestration** — stateful workflows built on LangChain / LangGraph
-
-## How it works
-
-```mermaid
-flowchart LR
-    task[Feature request] --> architect[Architect]
-    architect --> backend[Backend]
-    backend --> frontend[Frontend]
-    frontend --> qa[QA]
-    qa --> output[Artifacts]
-```
-
-| Agent | Role |
-|-------|------|
-| **Architect** | Analyzes requirements, proposes system design, and weighs trade-offs |
-| **Backend** | Designs clean APIs, data models, and server-side logic |
-| **Frontend** | Builds component structure with strong UX patterns and accessibility |
-| **QA** | Defines test strategy, edge cases, and coverage criteria |
-
-Each agent's behavior is driven by a role-specific **system prompt** stored as a
-configurable template under `src/takumi/contexts/team/prompts/` (one Markdown
-file per role). Templates support `$variable` substitution and are loaded at
-runtime, so prompts can be edited and versioned without changing code.
+- **Agent abstraction layer** — one CLI, multiple agents. Configure once,
+  Takumi writes each agent's native config format (`.claude/`, `.cursor/`, ...).
+- **Skill registry** — write a reusable skill once; Takumi syncs it into
+  every configured agent as a Claude Code skill, a Cursor rule, etc.
+- **MCP registry** — register an MCP server once; Takumi keeps every agent's
+  `mcp.json` in sync with the same desired state.
+- **Spec-driven development (SDD)** — track a feature through a fixed
+  lifecycle (`spec` → `plan` → `tasks` → `implement` → `done`), with each
+  phase materialized as a markdown artifact your agent can read and extend.
 
 ## Requirements
 
-- Python 3.12+
-- [uv](https://docs.astral.sh/uv/)
-- An LLM provider: OpenAI, Anthropic, or [Ollama](https://ollama.com) (local)
+- Go 1.24+
+
+## Install
+
+```bash
+go install github.com/sisques-labs/takumi/cmd/takumi@latest
+```
+
+Or build from source:
+
+```bash
+go build -o bin/takumi ./cmd/takumi
+```
 
 ## Quick start
 
 ```bash
-# Install dependencies
-uv sync
+# See which agents Takumi knows how to configure
+takumi agent list
 
-# Configure environment
-cp .env.example .env
-# Edit .env — set a cloud API key or use Ollama locally (see below)
+# Initialize this project for one or more agents
+takumi init claude-code cursor
 
-# Verify installation
-uv run takumi version
-uv run takumi config
+# Register a skill — synced into every configured agent
+takumi skill add reviewer \
+  --description "Reviews PRs for bugs and style issues" \
+  --content "Check for correctness, security, and style before approving."
 
-# Run the multi-agent workflow
-uv run takumi run "Add user authentication with JWT"
+# Register an MCP server — synced into every configured agent's config
+takumi mcp add github --command npx --arg -y --arg github-mcp
+
+# Drive a feature through the spec-driven development lifecycle
+takumi sdd start user-auth
+takumi sdd status user-auth
+takumi sdd next user-auth   # spec -> plan -> tasks -> implement -> done
+takumi sdd list
 ```
 
-## Configuration
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `LLM_PROVIDER` | `openai`, `anthropic`, or `ollama` | `openai` |
-| `OPENAI_API_KEY` | OpenAI API key | — |
-| `ANTHROPIC_API_KEY` | Anthropic API key | — |
-| `OPENAI_MODEL` | OpenAI model name | `gpt-4o` |
-| `ANTHROPIC_MODEL` | Anthropic model name | `claude-sonnet-4-20250514` |
-| `OLLAMA_BASE_URL` | Ollama server URL | `http://localhost:11434` |
-| `OLLAMA_MODEL` | Ollama model name | `llama3.2` |
-| `LOG_LEVEL` | Log level | `INFO` |
-
-## Local with Ollama
-
-Run models locally without cloud API keys:
-
-```bash
-# 1. Install and start Ollama (https://ollama.com)
-ollama serve
-
-# 2. Pull a model
-ollama pull llama3.2
-
-# 3. Configure Takumi
-cat >> .env <<'EOF'
-LLM_PROVIDER=ollama
-OLLAMA_MODEL=llama3.2
-EOF
-
-# 4. Run
-uv run takumi run "Add user authentication with JWT"
-```
-
-Recommended models for coding: `qwen2.5-coder`, `codellama`, `deepseek-r1`.
+Everything Takumi manages lives in `.takumi/` at the project root — the
+source of truth — plus the native files it generates per agent (e.g.
+`.claude/skills/`, `.mcp.json`, `.cursor/rules/`, `.cursor/mcp.json`).
 
 ## Project structure
 
-Organized with DDD-style boundaries: bounded contexts for domain logic, shared kernel for cross-cutting concerns.
-
 ```
-src/takumi/
-├── contexts/           # Bounded contexts
-│   ├── orchestration/  # LangGraph workflow, state, routing
-│   └── team/           # Agent roles and configuration
-├── shared/             # Cross-cutting kernel and infrastructure
-│   ├── config/         # Settings and environment
-│   ├── llm/            # LLM provider factory (OpenAI, Anthropic, Ollama)
-│   ├── presentation/   # CLI, future API
-│   └── tools/          # Development tools (future)
-└── main.py             # CLI entrypoint
+cmd/takumi/       # CLI entrypoint
+internal/
+├── cli/          # cobra commands (init, agent, skill, mcp, sdd)
+├── config/       # project-level config (.takumi/config.yaml)
+├── agent/        # agent abstraction layer + adapters (claude-code, cursor)
+├── skill/        # skill registry
+├── mcp/          # MCP server registry
+└── sdd/          # spec-driven development workflow
 ```
 
 ## Development
 
 ```bash
-uv sync --dev
-uv run pytest
-uv run ruff check .
+go build ./...
+go vet ./...
+go test ./...
 ```
 
 ## Roadmap
 
-- [ ] Real development tools (filesystem, git, shell, test runner)
-- [x] Agent-specific role prompts (configurable templates)
-- [ ] Persistent memory and LangGraph checkpoints
-- [ ] Quality gates and iterative feedback loops
-- [ ] Integration with sisques-labs agent/prompt services
-- [ ] REST API
+- [ ] Persistent memory across sessions (Engram-style)
+- [ ] More agent adapters (OpenCode, Gemini CLI, Windsurf, ...)
+- [ ] Model-per-phase orchestration for SDD (design vs. implementation models)
+- [ ] Skill/MCP registry sharing across projects (global registry)
 
 ## License
 
